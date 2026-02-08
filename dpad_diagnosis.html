@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>D-pad Diagnosis Tool</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a1a;
+            color: #fff;
+            padding: 20px;
+        }
+
+        .container {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .panel {
+            background: #2a2a2a;
+            padding: 20px;
+            border-radius: 8px;
+            flex: 1;
+            min-width: 300px;
+        }
+
+        h2 {
+            margin-top: 0;
+            color: #00ff88;
+        }
+
+        .value-display {
+            font-family: monospace;
+            font-size: 1.2em;
+            margin: 10px 0;
+            padding: 10px;
+            background: #000;
+            border-radius: 4px;
+        }
+
+        .highlight {
+            color: #00ff88;
+            font-weight: bold;
+        }
+
+        .dpad-grid {
+            display: grid;
+            grid-template-columns: 60px 60px 60px;
+            gap: 5px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .btn {
+            width: 60px;
+            height: 60px;
+            background: #444;
+            border: 2px solid #555;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 12px;
+            text-align: center;
+        }
+
+        .btn.active {
+            background: #00ff88;
+            color: #000;
+            border-color: #00ff88;
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.5);
+        }
+
+        .log-box {
+            width: 100%;
+            height: 200px;
+            background: #000;
+            border: 1px solid #444;
+            color: #0f0;
+            font-family: monospace;
+            overflow-y: scroll;
+            padding: 10px;
+            white-space: pre-wrap;
+            font-size: 12px;
+        }
+
+        .mapping-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        .mapping-table th,
+        .mapping-table td {
+            padding: 8px;
+            border: 1px solid #444;
+            text-align: center;
+        }
+
+        .mapping-table th {
+            background: #333;
+        }
+
+        .mapping-table .match {
+            background: #0f03;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🎮 D-pad & Input Diagnosis (v2 - Synced with InputMapper)</h1>
+    <p>Press buttons on your D-pad. Observe which values change.</p>
+
+    <div class="container">
+        <!-- Raw Input Panel -->
+        <div class="panel">
+            <h2>1. Raw Input Source</h2>
+
+            <h3>Standard Buttons (12-15)</h3>
+            <div class="dpad-grid">
+                <div></div>
+                <div id="btn-12" class="btn">UP (12)</div>
+                <div></div>
+                <div id="btn-14" class="btn">LEFT (14)</div>
+                <div class="btn" style="border:none;background:none"></div>
+                <div id="btn-15" class="btn">RIGHT (15)</div>
+                <div></div>
+                <div id="btn-13" class="btn">DOWN (13)</div>
+                <div></div>
+            </div>
+
+            <h3>Axis 9 (POV Hat)</h3>
+            <div class="value-display">
+                Value: <span id="axis-9" class="highlight">0.00</span>
+            </div>
+
+            <h3>Mapping Table (User Confirmed Values)</h3>
+            <table class="mapping-table">
+                <tr>
+                    <th>Direction</th>
+                    <th>Expected Value</th>
+                    <th>Match?</th>
+                </tr>
+                <tr id="map-up">
+                    <td>UP</td>
+                    <td>-1.0000</td>
+                    <td id="match-up">-</td>
+                </tr>
+                <tr id="map-right">
+                    <td>RIGHT</td>
+                    <td>-0.4286</td>
+                    <td id="match-right">-</td>
+                </tr>
+                <tr id="map-down">
+                    <td>DOWN</td>
+                    <td>+0.1429</td>
+                    <td id="match-down">-</td>
+                </tr>
+                <tr id="map-left">
+                    <td>LEFT</td>
+                    <td>+0.7143</td>
+                    <td id="match-left">-</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- Logic Simulation Panel -->
+        <div class="panel">
+            <h2>2. Detection Logic Simulation</h2>
+            <p>This simulates the EXACT logic in InputMapper.js</p>
+
+            <div class="value-display" id="logic-output">
+                Result: <span style="color:red">NEUTRAL</span>
+            </div>
+
+            <ul id="logic-steps" style="line-height: 1.6; color: #ccc;">
+                <li>Waiting for input...</li>
+            </ul>
+
+            <h3>Game D-pad State</h3>
+            <div class="dpad-grid">
+                <div></div>
+                <div id="game-up" class="btn">UP</div>
+                <div></div>
+                <div id="game-left" class="btn">LEFT</div>
+                <div class="btn" style="border:none;background:none"></div>
+                <div id="game-right" class="btn">RIGHT</div>
+                <div></div>
+                <div id="game-down" class="btn">DOWN</div>
+                <div></div>
+            </div>
+        </div>
+    </div>
+
+    <h3>Event Log</h3>
+    <div id="log" class="log-box"></div>
+
+    <script>
+        const logEl = document.getElementById('log');
+        const EPSILON = 0.1; // Same as InputMapper
+
+        function log(msg) {
+            const time = new Date().toLocaleTimeString();
+            logEl.innerHTML = `[${time}] ${msg}\n` + logEl.innerHTML;
+        }
+
+        function isAround(val, target) {
+            return Math.abs(val - target) < EPSILON;
+        }
+
+        let lastAxis9 = 0;
+
+        function update() {
+            const gamepads = navigator.getGamepads();
+            const gp = gamepads[0]; // Assume first gamepad
+
+            if (!gp) {
+                document.getElementById('logic-output').innerHTML = 'Waiting for Gamepad...';
+                requestAnimationFrame(update);
+                return;
+            }
+
+            // --- 1. Visualize Buttons ---
+            const b12 = gp.buttons[12] ? gp.buttons[12].pressed : false;
+            const b13 = gp.buttons[13] ? gp.buttons[13].pressed : false;
+            const b14 = gp.buttons[14] ? gp.buttons[14].pressed : false;
+            const b15 = gp.buttons[15] ? gp.buttons[15].pressed : false;
+
+            document.getElementById('btn-12').className = 'btn ' + (b12 ? 'active' : '');
+            document.getElementById('btn-13').className = 'btn ' + (b13 ? 'active' : '');
+            document.getElementById('btn-14').className = 'btn ' + (b14 ? 'active' : '');
+            document.getElementById('btn-15').className = 'btn ' + (b15 ? 'active' : '');
+
+            // --- 2. Visualize Axis 9 ---
+            let axis9 = 0;
+            if (gp.axes && gp.axes.length > 9) {
+                axis9 = gp.axes[9];
+            }
+
+            const axisDisplay = document.getElementById('axis-9');
+            axisDisplay.textContent = axis9.toFixed(5);
+
+            // Highlight logic for Axis 9
+            if (Math.abs(axis9) > 1.5) {
+                axisDisplay.style.color = 'gray'; // Idle
+            } else if (Math.abs(axis9) > 0.01) {
+                axisDisplay.style.color = '#00ff88'; // Active
+            } else {
+                axisDisplay.style.color = '#fff'; // Zero
+            }
+
+            // Log significant changes
+            if (Math.abs(axis9 - lastAxis9) > 0.01) {
+                log(`Axis 9 changed: ${axis9.toFixed(5)}`);
+                lastAxis9 = axis9;
+            }
+
+            // --- 3. Update Match Indicators ---
+            const matchUp = document.getElementById('match-up');
+            const matchRight = document.getElementById('match-right');
+            const matchDown = document.getElementById('match-down');
+            const matchLeft = document.getElementById('match-left');
+
+            matchUp.textContent = isAround(axis9, -1.0) ? '✅' : '-';
+            matchUp.parentElement.className = isAround(axis9, -1.0) ? 'match' : '';
+
+            matchRight.textContent = isAround(axis9, -0.4286) ? '✅' : '-';
+            matchRight.parentElement.className = isAround(axis9, -0.4286) ? 'match' : '';
+
+            matchDown.textContent = isAround(axis9, 0.1429) ? '✅' : '-';
+            matchDown.parentElement.className = isAround(axis9, 0.1429) ? 'match' : '';
+
+            matchLeft.textContent = isAround(axis9, 0.7143) ? '✅' : '-';
+            matchLeft.parentElement.className = isAround(axis9, 0.7143) ? 'match' : '';
+
+            // --- 4. Simulate Game Logic (EXACT InputMapper.js logic) ---
+            let dpad = { up: false, down: false, left: false, right: false };
+            let steps = "";
+
+            // Step 1: Check Buttons (same as InputMapper)
+            if (b12) dpad.up = true;
+            if (b13) dpad.down = true;
+            if (b14) dpad.left = true;
+            if (b15) dpad.right = true;
+
+            if (dpad.up || dpad.down || dpad.left || dpad.right) {
+                steps += "<li style='color:#0f0'>✅ Detected via Standard Buttons (12-15)</li>";
+            } else {
+                steps += "<li>❌ No Standard Buttons detected. Checking Axis 9...</li>";
+
+                // Step 2: Check Axis 9 (EXACT InputMapper logic)
+                let povVal = axis9;
+
+                // Filter Idle
+                if (Math.abs(povVal) > 1.5) {
+                    steps += "<li style='color:orange'>⚠️ Axis 9 value too high (Idle). Ignoring.</li>";
+                    povVal = 0;
+                } else {
+                    steps += `<li>ℹ️ Axis 9 value valid: ${povVal.toFixed(4)}</li>`;
+                }
+
+                if (Math.abs(povVal) > 0.01) {
+                    // EXACT SAME LOGIC AS InputMapper.js
+                    // Cardinals
+                    if (isAround(povVal, -1.0)) {
+                        dpad.up = true;
+                        steps += "<li style='color:#0f0'>✅ Matched: UP (-1.0)</li>";
+                    }
+                    else if (isAround(povVal, -0.4286)) {
+                        dpad.right = true;
+                        steps += "<li style='color:#0f0'>✅ Matched: RIGHT (-0.4286)</li>";
+                    }
+                    else if (isAround(povVal, 0.1429)) {
+                        dpad.down = true;
+                        steps += "<li style='color:#0f0'>✅ Matched: DOWN (0.1429)</li>";
+                    }
+                    else if (isAround(povVal, 0.7143)) {
+                        dpad.left = true;
+                        steps += "<li style='color:#0f0'>✅ Matched: LEFT (0.7143)</li>";
+                    }
+                    // Diagonals
+                    else if (isAround(povVal, -0.7143)) {
+                        dpad.up = true; dpad.right = true;
+                        steps += "<li style='color:#0f0'>✅ Matched: UP-RIGHT (-0.7143)</li>";
+                    }
+                    else if (isAround(povVal, -0.1429)) {
+                        dpad.down = true; dpad.right = true;
+                        steps += "<li style='color:#0f0'>✅ Matched: DOWN-RIGHT (-0.1429)</li>";
+                    }
+                    else if (isAround(povVal, 0.4286)) {
+                        dpad.down = true; dpad.left = true;
+                        steps += "<li style='color:#0f0'>✅ Matched: DOWN-LEFT (0.4286)</li>";
+                    }
+                    else if (isAround(povVal, 1.0) || isAround(povVal, 0.99)) {
+                        dpad.up = true; dpad.left = true;
+                        steps += "<li style='color:#0f0'>✅ Matched: UP-LEFT (1.0)</li>";
+                    }
+                    else {
+                        steps += `<li style='color:red'>❌ Axis 9 active (${povVal.toFixed(4)}) but no direction matched!</li>`;
+                        steps += `<li style='color:yellow'>  Debug: |${povVal.toFixed(4)} - (-0.4286)| = ${Math.abs(povVal - (-0.4286)).toFixed(4)} (need < ${EPSILON})</li>`;
+                    }
+                } else {
+                    steps += "<li>ℹ️ Axis 9 is Neutral (0).</li>";
+                }
+            }
+
+            // Update Result Display
+            const resEl = document.getElementById('logic-output');
+            let resultParts = [];
+            if (dpad.up) resultParts.push('UP');
+            if (dpad.down) resultParts.push('DOWN');
+            if (dpad.left) resultParts.push('LEFT');
+            if (dpad.right) resultParts.push('RIGHT');
+
+            if (resultParts.length > 0) {
+                resEl.innerHTML = `Result: <span style="color:#00ff88">${resultParts.join(' + ')}</span>`;
+            } else {
+                resEl.innerHTML = `Result: <span style="color:#666">NEUTRAL</span>`;
+            }
+
+            document.getElementById('logic-steps').innerHTML = steps;
+
+            // Update Game D-pad Visual
+            document.getElementById('game-up').className = 'btn ' + (dpad.up ? 'active' : '');
+            document.getElementById('game-down').className = 'btn ' + (dpad.down ? 'active' : '');
+            document.getElementById('game-left').className = 'btn ' + (dpad.left ? 'active' : '');
+            document.getElementById('game-right').className = 'btn ' + (dpad.right ? 'active' : '');
+
+            requestAnimationFrame(update);
+        }
+
+        update();
+    </script>
+
+</body>
+
+</html>

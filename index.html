@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>掌機人因工程 (HFE) 綜合測試套件</title>
+    <meta name="description" content="專業級人因工程測試系統，評估 ROG Ally 及 XInput 控制器操作效能">
+    <link rel="stylesheet" href="styles.css">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <!-- jsPDF for PDF report generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Chart.js for Dashboard -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation"></script>
+</head>
+
+<body>
+    <!-- 控制器警告覆蓋層 -->
+    <div id="controller-warning" class="modal-overlay">
+        <div class="modal-content warning">
+            <div class="warning-icon">⚠️</div>
+            <h2>請連接控制器</h2>
+            <p>請連接 ROG Ally 或 XInput 相容控制器</p>
+            <p class="hint">按下任意按鈕以激活控制器</p>
+            <div class="controller-status">
+                <span class="status-dot disconnected"></span>
+                <span id="controller-status-text">未偵測到控制器</span>
+            </div>
+            <button id="btn-dev-mode" class="dev-mode-btn">
+                🛠️ 開發模式 (跳過控制器)
+            </button>
+        </div>
+    </div>
+
+    <!-- 主應用程式容器 -->
+    <div id="app" class="hidden">
+        <!-- 導航列 -->
+        <header class="header">
+            <div class="logo">
+                <span class="logo-icon">🎮</span>
+                <h1>HFE 測試套件</h1>
+            </div>
+            <div class="header-info">
+                <span id="controller-name" class="controller-badge">--</span>
+                <span id="sampling-rate" class="sampling-badge">-- Hz</span>
+                <span id="stick-status" class="controller-badge"
+                    style="display:none; min-width: 150px; text-align:center;">L: -- | R: --</span>
+            </div>
+        </header>
+
+        <!-- 場景容器 -->
+        <main id="scene-container">
+
+            <!-- 場景 1: 硬體配置 -->
+            <section id="scene-config" class="scene active">
+                <div class="config-container">
+                    <h2 class="section-title">Hardware Configuration (硬體配置設定)</h2>
+                    <p class="section-desc">Please select your current hardware configuration for analysis baseline
+                        (請選擇目前的實體硬體配置，作為後續數據分析的基準)</p>
+
+                    <div class="config-grid">
+                        <!-- Subject Name Input -->
+                        <div class="config-card subject-name-card">
+                            <h3>Subject Name (受測者姓名)</h3>
+                            <input type="text" id="input-subject-name" class="subject-input"
+                                placeholder="Enter name... (輸入姓名...)" maxlength="50">
+                        </div>
+
+                        <div class="config-card">
+                            <h3>Hand Size (手型大小)</h3>
+                            <div class="config-options" id="hand-size-options">
+                                <button class="config-btn" data-value="P5">Small (小 P5)</button>
+                                <button class="config-btn selected" data-value="P50">Medium (中 P50)</button>
+                                <button class="config-btn" data-value="P95">Large (大 P95)</button>
+                            </div>
+                        </div>
+
+                        <div class="config-card">
+                            <h3>Stick Height (搖桿高度)</h3>
+                            <div class="config-options" id="stick-height-options">
+                                <button class="config-btn" data-value="6mm">Low (低 6mm)</button>
+                                <button class="config-btn selected" data-value="10mm">Standard (標準 10mm)</button>
+                                <button class="config-btn" data-value="12.5mm">High (高 12.5mm)</button>
+                            </div>
+                        </div>
+
+                        <div class="config-card">
+                            <h3>D-pad Surface (十字鍵表面)</h3>
+                            <div class="config-options" id="dpad-surface-options">
+                                <button class="config-btn" data-value="concave">Concave (凹面)</button>
+                                <button class="config-btn selected" data-value="convex">Convex (凸面)</button>
+                                <button class="config-btn" data-value="flat">Flat (平面)</button>
+                            </div>
+                        </div>
+
+                        <div class="config-card emg-card">
+                            <h3>EMG Device (EMG 設備)</h3>
+                            <div class="toggle-container">
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="emg-toggle">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                                <span id="emg-status" class="emg-status">Not Connected (未連接)</span>
+                            </div>
+                            <p class="config-hint">Connect EMG device for muscle data input (如有連接 EMG 設備，可在測試後輸入肌電數據)
+                            </p>
+
+                        </div>
+                    </div>
+
+                    <div class="config-actions">
+                        <button id="btn-start-tutorial" class="primary-btn">
+                            開始引導教學 <span class="btn-arrow">→</span>
+                        </button>
+                        <button id="btn-skip-to-test" class="secondary-btn">
+                            跳過教學，直接測試
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 場景: 互動式引導教學 -->
+            <section id="scene-tutorial" class="scene">
+                <div class="tutorial-container">
+                    <div class="tutorial-progress-bar">
+                        <div id="tutorial-progress" class="tutorial-progress-fill"></div>
+                    </div>
+                    <div class="tutorial-step-indicators">
+                        <span class="tutorial-step-indicator" data-step="0">1</span>
+                        <span class="tutorial-step-indicator" data-step="1">2</span>
+                        <span class="tutorial-step-indicator" data-step="2">3</span>
+                        <span class="tutorial-step-indicator" data-step="3">4</span>
+                        <span class="tutorial-step-indicator" data-step="4">5</span>
+                        <span class="tutorial-step-indicator" data-step="5">6</span>
+                    </div>
+                    <div class="tutorial-content">
+                        <div id="tutorial-icon" class="tutorial-icon">🎮</div>
+                        <h2 id="tutorial-title" class="tutorial-title">歡迎使用 HFE 測試套件</h2>
+                        <p id="tutorial-description" class="tutorial-description">載入中...</p>
+                        <div id="tutorial-instruction" class="tutorial-instruction">請稍候...</div>
+                    </div>
+                    <button id="btn-skip-tutorial" class="skip-tutorial-btn">跳過教學</button>
+                </div>
+            </section>
+
+            <!-- 場景 2: 搖桿精準度測試 (Dual Stick Fitts) -->
+            <section id="scene-joystick" class="scene">
+                <div class="test-header">
+                    <h2>測試 1/3：搖桿精準度測試 (Fitts' Law)</h2>
+                    <p>雙手同時操作：將紅/藍光標分別移至對應目標</p>
+                    <button id="btn-toggle-sensitivity" class="settings-toggle-btn">⚙️ 靈敏度設定</button>
+                </div>
+                <div class="test-area joystick-test-area">
+                    <div class="joystick-main">
+                        <canvas id="joystick-canvas"></canvas>
+
+                        <!-- 練習模式遮罩 (EMPTIED) -->
+                        <div id="joystick-overlay" class="test-overlay hidden">
+                        </div>
+                    </div>
+
+                    <!-- 靈敏度曲線面板 -->
+                    <div id="sensitivity-panel" class="sensitivity-panel hidden">
+                        <h4>搖桿靈敏度曲線</h4>
+                        <canvas id="sensitivity-curve-canvas"></canvas>
+                        <div class="sensitivity-controls">
+                            <label>曲線類型</label>
+                            <div class="curve-type-options" id="curve-type-options">
+                                <button class="curve-btn selected" data-curve="linear">線性</button>
+                                <button class="curve-btn" data-curve="exponential">指數</button>
+                                <button class="curve-btn" data-curve="scurve">S曲線</button>
+                                <button class="curve-btn" data-curve="smooth">平滑</button>
+                            </div>
+                            <div id="exponent-control" class="slider-control">
+                                <label>指數強度: <span id="exponent-value">2.0</span></label>
+                                <input type="range" id="exponent-slider" min="1" max="4" step="0.1" value="2">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="test-stats dual-stats">
+                        <div class="stat-group">
+                            <h4>Left Stick</h4>
+                            <div class="stat-item">
+                                <span class="stat-label">Throughput</span>
+                                <span id="joystick-l-tp" class="stat-value">-- bps</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Overshoot</span>
+                                <span id="joystick-l-overshoot" class="stat-value">-- %</span>
+                            </div>
+                        </div>
+                        <div class="stat-divider"></div>
+                        <div class="stat-group">
+                            <h4>Right Stick</h4>
+                            <div class="stat-item">
+                                <span class="stat-label">Throughput</span>
+                                <span id="joystick-r-tp" class="stat-value">-- bps</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Overshoot</span>
+                                <span id="joystick-r-overshoot" class="stat-value">-- %</span>
+                            </div>
+                        </div>
+                        <div class="stat-item full-width">
+                            <span class="stat-label">效率 (CPE)</span>
+                            <span id="joystick-efficiency" class="stat-value">--</span>
+                        </div>
+                    </div>
+                </div>
+                <button id="btn-skip-joystick" class="skip-test-btn">跳過此測試 →</button>
+            </section>
+
+            <!-- 場景 3: D-pad 精確度測試 -->
+            <section id="scene-dpad" class="scene">
+                <div class="test-header">
+                    <h2>測試 2/3：十字鍵精確度測試</h2>
+                    <p>按照指示按壓十字鍵方向</p>
+                </div>
+                <div class="test-area">
+                    <div class="dpad-display">
+                        <div id="dpad-instruction" class="direction-instruction">準備中...</div>
+                        <div class="dpad-visual">
+                            <div class="dpad-container">
+                                <div class="dpad-btn up" data-dir="up">↑</div>
+                                <div class="dpad-btn right" data-dir="right">→</div>
+                                <div class="dpad-btn down" data-dir="down">↓</div>
+                                <div class="dpad-btn left" data-dir="left">←</div>
+                                <div class="dpad-btn up-right" data-dir="up-right">↗</div>
+                                <div class="dpad-btn down-right" data-dir="down-right">↘</div>
+                                <div class="dpad-btn down-left" data-dir="down-left">↙</div>
+                                <div class="dpad-btn up-left" data-dir="up-left">↖</div>
+                                <div class="dpad-center"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="test-stats">
+                        <div class="stat-item">
+                            <span class="stat-label">完成</span>
+                            <span id="dpad-progress" class="stat-value">0 / 24</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">正確率</span>
+                            <span id="dpad-accuracy" class="stat-value">-- %</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">誤觸次數</span>
+                            <span id="dpad-mistouch" class="stat-value">0</span>
+                        </div>
+                    </div>
+                </div>
+                <button id="btn-skip-dpad" class="skip-test-btn">跳過此測試 →</button>
+            </section>
+
+            <!-- 場景 4: 扳機節奏測試 -->
+            <section id="scene-trigger" class="scene">
+                <div class="test-header">
+                    <h2>測試 3/3：扳機節奏測試</h2>
+                    <p>使用 L2/R2 扳機配合節拍按壓 (90 BPM)</p>
+                </div>
+                <!-- Modify structure for Grid Layout -->
+                <div class="test-area trigger-test-area">
+                    <!-- Left Gauge -->
+                    <div class="trigger-gauge">
+                        <div class="gauge-label">L2</div>
+                        <div class="gauge-container">
+                            <div class="gauge-target"></div>
+                            <div id="gauge-l2" class="gauge-fill"></div>
+                        </div>
+                        <div id="l2-value" class="gauge-value">0%</div>
+                    </div>
+
+                    <!-- Center Area: Stats + Game -->
+                    <div class="trigger-center-area">
+                        <div class="test-stats trigger-stats">
+                            <div class="stat-item">
+                                <span class="stat-label">剩餘時間</span>
+                                <span id="trigger-time" class="stat-value">2:00</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Combo</span>
+                                <span id="trigger-rmse" class="stat-value">0</span>
+                                <!-- Reused ID for combo temporarily or update JS -->
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Score</span>
+                                <span id="trigger-fatigue" class="stat-value">0</span>
+                            </div>
+                        </div>
+                        <div class="waveform-container">
+                            <canvas id="trigger-waveform"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Right Gauge -->
+                    <div class="trigger-gauge">
+                        <div class="gauge-label">R2</div>
+                        <div class="gauge-container">
+                            <div class="gauge-target"></div>
+                            <div id="gauge-r2" class="gauge-fill"></div>
+                        </div>
+                        <div id="r2-value" class="gauge-value">0%</div>
+                    </div>
+                </div>
+                <button id="btn-skip-trigger" class="skip-test-btn">跳過此測試 →</button>
+            </section>
+
+            <!-- 場景 5: The Sniper (精準射擊) -->
+            <section id="scene-sniper" class="scene">
+                <div class="test-header">
+                    <h2>程式 A：The Sniper (精準射擊)</h2>
+                    <p>ISO 9241-9 多方向指向任務 - 移動游標至目標圓圈，按下 RT 射擊</p>
+                </div>
+                <div class="test-area sniper-test-area">
+                    <canvas id="sniper-canvas"></canvas>
+                    <div class="test-stats sniper-stats">
+                        <div class="stat-item">
+                            <span class="stat-label">剩餘時間</span>
+                            <span id="sniper-time" class="stat-value">2:00</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">命中次數</span>
+                            <span id="sniper-progress" class="stat-value">0 次命中</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">平均時間</span>
+                            <span id="sniper-avg-time" class="stat-value">-- ms</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">手震指數</span>
+                            <span id="sniper-jitter" class="stat-value">--</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="test-hint">
+                    <span class="muscle-info">🔬 肌肉監測: APB (拇短外展肌) - JASA | FDI (第一骨間肌) - Co-contraction</span>
+                </div>
+                <button id="btn-skip-sniper" class="skip-test-btn">跳過此測試 →</button>
+            </section>
+
+            <!-- 場景 6: The Racer (軌跡追蹤) -->
+            <section id="scene-racer" class="scene">
+                <div class="test-header">
+                    <h2>程式 B：The Racer (軌跡追蹤)</h2>
+                    <p>持續路徑追蹤 - 控制光點維持在 S 型管道內</p>
+                </div>
+                <div class="test-area racer-test-area">
+                    <canvas id="racer-canvas"></canvas>
+                    <div class="test-stats racer-stats">
+                        <div class="stat-item">
+                            <span class="stat-label">剩餘時間</span>
+                            <span id="racer-time" class="stat-value">2:00</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">平均偏離</span>
+                            <span id="racer-error" class="stat-value">-- px</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">軌道維持率</span>
+                            <span id="racer-accuracy" class="stat-value">--%</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">抖動指數</span>
+                            <span id="racer-jitter" class="stat-value">--</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="test-hint">
+                    <span class="muscle-info">🔬 肌肉監測: Extensors (前臂伸肌) - MDF Slope | APB - Micro-tremor</span>
+                </div>
+                <button id="btn-skip-racer" class="skip-test-btn">跳過此測試 →</button>
+            </section>
+
+            <!-- 場景 7: The Fighter (極限搓招) -->
+            <section id="scene-fighter" class="scene">
+                <div class="test-header">
+                    <h2>程式 C：The Fighter (極限搓招)</h2>
+                    <p>腳本化指令輸入 - 在 30 秒內盡可能完成最多招式</p>
+                </div>
+                <div class="test-area fighter-test-area">
+                    <div class="fighter-combo-display">
+                        <h3 id="fighter-combo-name" class="combo-name">波動拳</h3>
+                        <div id="fighter-combo-display" class="combo-sequence">↓ ↘ → + A</div>
+                        <div id="fighter-feedback" class="fighter-feedback"></div>
+                    </div>
+                    <div class="fighter-input-history">
+                        <h4>輸入歷史</h4>
+                        <div id="fighter-input-history" class="input-history-display"></div>
+                    </div>
+                    <div class="test-stats fighter-stats">
+                        <div class="stat-item">
+                            <span class="stat-label">剩餘時間</span>
+                            <span id="fighter-time" class="stat-value">2:00</span>
+                        </div>
+                        <div class="stat-item success">
+                            <span class="stat-label">成功</span>
+                            <span id="fighter-success" class="stat-value">0</span>
+                        </div>
+                        <div class="stat-item fail">
+                            <span class="stat-label">失敗</span>
+                            <span id="fighter-fail" class="stat-value">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">成功率</span>
+                            <span id="fighter-rate" class="stat-value">--%</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="test-hint">
+                    <span class="muscle-info">🔬 肌肉監測: FDI - Mean Amplitude | Thumb Tip - Pressure Map Peak</span>
+                </div>
+                <button id="btn-skip-fighter" class="skip-test-btn">跳過此測試 →</button>
+            </section>
+
+            <!-- 場景 8: 分析儀表板 -->
+            <section id="scene-dashboard" class="scene">
+                <div class="dashboard-container">
+                    <h2 class="section-title">數據分析儀表板</h2>
+
+                    <!-- NEW V2 DASHBOARD LAYOUT -->
+
+                    <!-- 1. 實驗配置與受測者資訊 -->
+                    <div class="experiment-info-bar" id="experiment-info-bar">
+                        <!-- Loaded by JS -->
+                    </div>
+
+                    <!-- 2. 核心指標 KPI Cards -->
+                    <div class="kpi-grid">
+                        <div class="kpi-card" id="kpi-throughput">
+                            <span class="kpi-label">Throughput (bits/s)</span>
+                            <span class="kpi-value">--</span>
+                            <span class="kpi-desc">Fitts Law Performance</span>
+                        </div>
+                        <div class="kpi-card" id="kpi-consistency">
+                            <span class="kpi-label">Consistency (R²)</span>
+                            <span class="kpi-value">--</span>
+                            <span class="kpi-desc">Motion Stability</span>
+                        </div>
+                        <div class="kpi-card" id="kpi-accuracy">
+                            <span class="kpi-label">D-pad Peak Accuracy</span>
+                            <span class="kpi-value">--</span>
+                            <span class="kpi-desc">Directional Control</span>
+                        </div>
+                        <div class="kpi-card" id="kpi-fatigue">
+                            <span class="kpi-label">Fatigue Slope</span>
+                            <span class="kpi-value">--</span>
+                            <span class="kpi-desc">Trigger Endurance Decay</span>
+                        </div>
+                    </div>
+
+                    <!-- 3. 詳細圖表網格 -->
+                    <div class="charts-grid-v2">
+                        <!-- Row 1: Joystick Analysis -->
+                        <div class="chart-card">
+                            <h3>費茲法則回歸 (Fitts's Law)</h3>
+                            <div class="chart-container">
+                                <canvas id="chart-fitts"></canvas>
+                            </div>
+                        </div>
+                        <div class="chart-card">
+                            <h3>速度-準確度權衡 (SAT Curve)</h3>
+                            <div class="chart-container">
+                                <canvas id="chart-sat"></canvas>
+                            </div>
+                            <!-- "Optimal Zone" annotation will be in chart -->
+                        </div>
+
+                        <!-- Row 2: D-pad Analysis -->
+                        <div class="chart-card">
+                            <h3>拇指軸心偏移 (Drift Cloud)</h3>
+                            <div class="chart-container">
+                                <canvas id="chart-drift"></canvas>
+                            </div>
+                        </div>
+                        <div class="chart-card">
+                            <h3>方向敏感度 (Radar)</h3>
+                            <div class="chart-container">
+                                <canvas id="chart-radar"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Row 3: Trigger Analysis -->
+                        <div class="chart-card wide">
+                            <h3>扳機疲勞趨勢 (Fatigue Analysis)</h3>
+                            <div class="chart-container">
+                                <canvas id="chart-fatigue-trend"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. 人因工程診斷 -->
+                    <div class="recommendations-panel">
+                        <h3>🛡️ 人因工程診斷與解決方案</h3>
+                        <div id="rec-list" class="rec-grid">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+
+                    <!-- 5. 群體對比 -->
+                    <div class="comparison-panel">
+                        <h3>📊 受測者群體參數比較</h3>
+                        <div class="table-responsive">
+                            <table id="comparison-table" class="comparison-table">
+                                <!-- Populated by JS -->
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-actions">
+                        <button id="btn-save-local" class="primary-btn save-btn">
+                            💾 儲存至 Excel (CSV)
+                        </button>
+                        <button id="btn-generate-spec" class="secondary-btn spec-btn">
+                            🛠️ 生成客製化規格書
+                        </button>
+                        <button id="btn-export-csv" class="secondary-btn">
+                            📊 下載原始數據 (JSON)
+                        </button>
+                        <!-- PDF 功能已移除 -->
+                        <button id="btn-restart" class="primary-btn restart-btn">
+                            🔄 重新測試 (下一位受測者)
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- 規格書 Modal -->
+    <div id="spec-modal" class="spec-modal hidden">
+        <div class="spec-modal-content">
+            <div class="spec-modal-header">
+                <h2>🛠️ 人因工程硬體客製化規格書</h2>
+                <button class="spec-modal-close" id="btn-close-spec">&times;</button>
+            </div>
+            <div class="spec-modal-body">
+                <!-- 左側: 雷達圖 -->
+                <div class="spec-radar-section">
+                    <h3>輔助需求分析</h3>
+                    <div class="spec-radar-container">
+                        <canvas id="chart-spec-radar"></canvas>
+                    </div>
+                </div>
+                <!-- 右側: 規格列表 -->
+                <div class="spec-list-section">
+                    <h3>3D 列印組件清單</h3>
+                    <div id="spec-list" class="spec-list">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+            <div class="spec-modal-footer">
+                <button id="btn-download-spec" class="primary-btn">
+                    📥 下載規格書 (JSON)
+                </button>
+                <button id="btn-print-spec" class="secondary-btn">
+                    🖨️ 加入 PDF 報告
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript 模組 -->
+    <script type="module" src="js/app.js?v=24.0"></script>
+</body>
+
+</html>

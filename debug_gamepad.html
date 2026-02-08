@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gamepad Raw Debugger</title>
+    <style>
+        body {
+            font-family: 'Consolas', 'Monaco', monospace;
+            background-color: #1a1a1a;
+            color: #afafaf;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #fff;
+        }
+
+        .gamepad-container {
+            border: 1px solid #444;
+            margin-bottom: 20px;
+            padding: 10px;
+            border-radius: 8px;
+            background-color: #252525;
+        }
+
+        .header {
+            color: #00ff00;
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 1.2em;
+        }
+
+        .data-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 10px;
+        }
+
+        .item {
+            background-color: #333;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+
+        .item.active {
+            background-color: #00aa00;
+            color: white;
+            font-weight: bold;
+        }
+
+        .item.axis-active {
+            background-color: #0055aa;
+            color: white;
+        }
+
+        .value {
+            float: right;
+            font-family: monospace;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>🎮 Gamepad Raw Input Debugger</h1>
+    <p>Press any button on your controller to connect.</p>
+
+    <div id="gamepads"></div>
+
+    <h3>Input Log</h3>
+    <textarea id="log" rows="10"
+        style="width: 100%; background: #222; color: #0f0; border: 1px solid #444; font-family: monospace;"></textarea>
+
+    <script>
+        const logEl = document.getElementById('log');
+        function log(msg) {
+            const time = new Date().toLocaleTimeString();
+            logEl.value = `[${time}] ${msg}\n` + logEl.value;
+        }
+
+        const lastState = {};
+
+        function update() {
+            const gamepads = navigator.getGamepads();
+            const container = document.getElementById('gamepads');
+
+            // Clear if no gamepads
+            let hasGamepad = false;
+
+            for (let i = 0; i < gamepads.length; i++) {
+                const gp = gamepads[i];
+                if (!gp) continue;
+
+                hasGamepad = true;
+                let elem = document.getElementById(`gp-${i}`);
+
+                if (!elem) {
+                    elem = document.createElement('div');
+                    elem.id = `gp-${i}`;
+                    elem.className = 'gamepad-container';
+                    container.appendChild(elem);
+                    lastState[i] = { buttons: [], axes: [] };
+                }
+
+                // ... rendering code ...
+                let html = `
+                    <div class="header">Index ${gp.index}: ${gp.id}</div>
+                    <div>Mapping: <span style="color: yellow">${gp.mapping || 'NONE (Raw)'}</span></div>
+                    <div>Time: ${gp.timestamp.toFixed(2)}</div>
+                    <h3>Axes</h3>
+                    <div class="data-grid">
+                `;
+
+                // Check Axes Changes
+                for (let a = 0; a < gp.axes.length; a++) {
+                    const val = gp.axes[a];
+                    const isActive = Math.abs(val) > 0.1;
+                    html += `
+                        <div class="item ${isActive ? 'axis-active' : ''}">
+                            Axis ${a}
+                            <span class="value">${val.toFixed(4)}</span>
+                        </div>
+                    `;
+
+                    // Log significant changes
+                    if (!lastState[i].axes[a]) lastState[i].axes[a] = 0;
+                    if (Math.abs(val - lastState[i].axes[a]) > 0.5) {
+                        if (Math.abs(val) > 0.5) log(`Gamepad ${i} Axis ${a} moved to ${val.toFixed(2)}`);
+                        lastState[i].axes[a] = val;
+                    }
+                }
+
+                html += `</div><h3>Buttons</h3><div class="data-grid">`;
+
+                // buttons
+                for (let b = 0; b < gp.buttons.length; b++) {
+                    const btn = gp.buttons[b];
+                    const val = btn.value;
+                    const pressed = btn.pressed;
+                    html += `
+                        <div class="item ${pressed ? 'active' : ''}">
+                            Button ${b}
+                            <span class="value">${val.toFixed(2)}</span>
+                        </div>
+                    `;
+
+                    // Log press
+                    if (pressed && (!lastState[i].buttons[b])) {
+                        log(`Gamepad ${i} Button ${b} PRESSED`);
+                    }
+                    lastState[i].buttons[b] = pressed;
+                }
+
+                html += `</div>`;
+                elem.innerHTML = html;
+            }
+
+            if (!hasGamepad) {
+                container.innerHTML = '<div style="color: #666">Waiting for controller... (Press any button)</div>';
+            }
+
+            requestAnimationFrame(update);
+        }
+
+        window.addEventListener("gamepadconnected", function (e) {
+            console.log("Gamepad connected at index %d: %s. %d buttons, %d axes.",
+                e.gamepad.index, e.gamepad.id,
+                e.gamepad.buttons.length, e.gamepad.axes.length);
+        });
+
+        update();
+    </script>
+</body>
+
+</html>
